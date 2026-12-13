@@ -42,24 +42,6 @@ if [ -d .git ]; then
     git pull origin main
 fi
 
-# Build API
-echo "🔨 Building API..."
-cd api
-npm ci
-npm run build
-cd ..
-
-# Build Worker
-echo "🔨 Building Worker..."
-cd worker
-npm ci
-# Copy prisma schema from api
-mkdir -p prisma
-cp ../api/prisma/schema.prisma prisma/
-npx prisma generate
-npm run build
-cd ..
-
 # Build sandbox image used by interactive sessions
 echo "🔨 Building Sandbox Image..."
 docker build -f worker/Dockerfile.sandbox -t gitops-sandbox:latest worker

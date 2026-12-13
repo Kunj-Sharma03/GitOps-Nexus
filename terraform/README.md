@@ -184,3 +184,81 @@ cd terraform/environments/aws
 terraform destroy
 ```
 *Note: An Elastic IP that is allocated but not attached to a running instance incurs a small fee, so running `terraform destroy` ensures $0 idle costs.*
+
+---
+
+## ☁️ GCP Deployment & AWS-to-GCP Migration Runbook ($300 / 3-Month Credit)
+
+GitOps Nexus also includes a complete **Google Cloud Platform (GCP)** environment under `terraform/environments/gcp/` and `terraform/modules/gcp-compute/` so you can run the identical Anchor Host stack on Compute Engine.
+
+### 💰 Estimated Cost Breakdown (`asia-south1` Mumbai)
+
+| Resource | Spec | Est. Monthly | Est. 3-Month Total |
+| :--- | :--- | ---: | ---: |
+| **Compute Engine VM** | `e2-medium` (2 vCPU, 4 GB RAM, 24/7) | ~$29–$31 | ~$87–$93 |
+| **Boot Disk** | 40 GB `pd-balanced` SSD | ~$4.80 | ~$14.40 |
+| **Static External IP** | 1 attached regional IPv4 | ~$2.90 | ~$8.70 |
+| **Network Egress** | Dev/demo traffic (< 20 GB/mo) | ~$1–$3 | ~$3–$9 |
+| **Total** | | **~$38–$42 / mo** | **~$114–$125 / 3 mo** |
+
+*(Leaves ~$175 of your $300 Free Trial credit unused as buffer. Free Trial accounts do not auto-charge your card after 90 days unless you click **Upgrade** in Billing.)*
+
+### Step 1: One-Time GCP Console Setup
+1. Open [Google Cloud Console](https://console.cloud.google.com) and confirm your **$300 / 90-day Free Trial** billing account is active.
+2. Create a new Project (e.g., `gitops-nexus-prod`) and copy its **Project ID**.
+3. Go to **Billing → Budgets & alerts** and create a **$200** budget with alerts at **25% ($50)**, **50% ($100)**, and **100% ($200)**.
+4. Go to **APIs & Services → Library**, search **Compute Engine API**, and click **Enable**.
+
+### Step 2: Local CLI & SSH Key Setup (Windows PowerShell)
+```powershell
+# Install gcloud CLI (reopen terminal afterward)
+winget install Google.CloudSDK
+
+# Authenticate gcloud and Terraform Application Default Credentials
+gcloud auth login
+gcloud config set project <YOUR_GCP_PROJECT_ID>
+gcloud auth application-default login
+
+# Generate dedicated SSH key pair for GCP
+ssh-keygen -t ed25519 -f "$HOME\.ssh\gitops-gcp" -C "ubuntu"
+```
+
+### Step 3: Provision GCP VM with Terraform
+```powershell
+cd terraform/environments/gcp
+Copy-Item terraform.tfvars.example terraform.tfvars
+# Edit terraform.tfvars and set gcp_project_id = "<YOUR_GCP_PROJECT_ID>"
+
+terraform init
+terraform plan
+terraform apply
+```
+
+### Step 4: DuckDNS, Deploy & HTTPS Cutover
+1. Point your DuckDNS domain (e.g., `kunjdevgcp.duckdns.org` or existing `kunjdevaws.duckdns.org`) to the `public_ip` output.
+2. SSH into the VM (`ssh -i ~/.ssh/gitops-gcp ubuntu@<PUBLIC_IP>`) and wait until `/var/log/startup_complete.flag` exists (`tail -f /var/log/gitops-startup.log`).
+3. Clone the repo, configure `.env`, deploy, and issue TLS certificates:
+   ```bash
+   git clone <YOUR_GIT_REPO_URL> /opt/gitops-nexus
+   cd /opt/gitops-nexus
+   cp .env.production.example .env
+   nano .env
+   chmod +x deploy/deploy.sh deploy/setup-ssl.sh
+   ./deploy/deploy.sh
+   ./deploy/setup-ssl.sh <YOUR_DOMAIN> <YOUR_EMAIL>
+   ```
+4. If you changed domains, update your **GitHub OAuth App** callback URL (`https://<YOUR_DOMAIN>/api/auth/github/callback`) and Vercel's `VITE_API_URL` (`https://<YOUR_DOMAIN>/api`), then redeploy Vercel.
+5. Verify `/health`, `/api/health`, OAuth login, CI jobs, and K3s sandboxes, then destroy AWS (`cd terraform/environments/aws && terraform destroy`).
+
+### 🛑 Cost Control on GCP
+```powershell
+# Pause VM compute charges anytime (keeps 40 GB disk ~$5/mo and static IP):
+gcloud compute instances stop gitops-nexus-prod-server --zone=asia-south1-a
+
+# Resume VM later:
+gcloud compute instances start gitops-nexus-prod-server --zone=asia-south1-a
+
+# Or completely tear down everything ($0/mo):
+cd terraform/environments/gcp
+terraform destroy
+```

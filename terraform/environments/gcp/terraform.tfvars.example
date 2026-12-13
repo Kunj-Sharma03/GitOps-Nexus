@@ -1,0 +1,26 @@
+# ==============================================================================
+# GitOps Nexus - GCP Terraform Variables Example
+# ==============================================================================
+# Copy this file to 'terraform.tfvars' and fill in your GCP Project ID.
+# NOTE: 'terraform.tfvars' is gitignored so your project info stays local.
+# ==============================================================================
+
+# 1. Paste your GCP Project ID from Google Cloud Console (e.g., "gitops-nexus-prod")
+gcp_project_id = "your-gcp-project-id"
+
+# 2. Region & Zone (asia-south1 = Mumbai, matches AWS ap-south-1)
+gcp_region = "asia-south1"
+gcp_zone   = "asia-south1-a"
+
+# 3. Balanced sizing for $300 / 3-month credit (~$38-$42/mo total)
+machine_type      = "e2-medium"
+boot_disk_size_gb = 40
+swap_size_gb      = 2
+
+# 4. SSH Key Paths (generate with: ssh-keygen -t ed25519 -f ~/.ssh/gitops-gcp -C "ubuntu")
+ssh_username         = "ubuntu"
+ssh_public_key_path  = "~/.ssh/gitops-gcp.pub"
+ssh_private_key_path = "~/.ssh/gitops-gcp"
+
+# 5. Security (Recommended: restrict to your public IP once testing is done, e.g., ["1.2.3.4/32"])
+allowed_ssh_cidrs = ["0.0.0.0/0"]

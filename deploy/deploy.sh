@@ -24,12 +24,21 @@ if [ ! -f .env ]; then
     exit 1
 fi
 
-# Load domain from .env
-export $(grep -v '^#' .env | xargs)
+# Load environment variables safely
+set -a
+# shellcheck disable=SC1091
+source .env
+set +a
+
+if [ -z "${DOMAIN:-}" ]; then
+    echo "❌ Error: DOMAIN is not set in .env (e.g., DOMAIN=kunjdevgcp.duckdns.org)"
+    exit 1
+fi
 
 # Pull latest code (if git repo)
 if [ -d .git ]; then
     echo "📥 Pulling latest code..."
+    git checkout -- nginx/conf.d/api.conf 2>/dev/null || true
     git pull origin main
 fi
 
@@ -55,9 +64,18 @@ cd ..
 echo "🔨 Building Sandbox Image..."
 docker build -f worker/Dockerfile.sandbox -t gitops-sandbox:latest worker
 
-# Update nginx config with domain
-echo "🔧 Configuring Nginx..."
-sed -i "s/YOUR_DOMAIN/${DOMAIN}/g" nginx/conf.d/api.conf
+# Ensure certbot directories exist for Nginx volume mounts
+mkdir -p certbot/www certbot/conf
+
+# Render Nginx config for the configured DOMAIN
+echo "🔧 Configuring Nginx for ${DOMAIN}..."
+if [ -f "./certbot/conf/live/${DOMAIN}/fullchain.pem" ]; then
+    sed "s/__DOMAIN__/${DOMAIN}/g" nginx/templates/api.conf.https.template > nginx/conf.d/api.conf
+    echo "✅ Using HTTPS Nginx config (existing Let's Encrypt certificate found)"
+else
+    sed "s/__DOMAIN__/${DOMAIN}/g" nginx/templates/api.conf.http.template > nginx/conf.d/api.conf
+    echo "ℹ️  Using HTTP bootstrap Nginx config (run ./deploy/setup-ssl.sh ${DOMAIN} <email> after deployment)"
+fi
 
 # Build and start containers
 echo "🐳 Building Docker images..."

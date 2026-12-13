@@ -26,6 +26,15 @@ echo "=========================================="
 echo "Setting up SSL for: $DOMAIN"
 echo "=========================================="
 
+mkdir -p certbot/www certbot/conf
+
+# Ensure Nginx is serving HTTP challenge config for this domain before Certbot runs
+if [ ! -f "./certbot/conf/live/${DOMAIN}/fullchain.pem" ]; then
+    sed "s/__DOMAIN__/${DOMAIN}/g" nginx/templates/api.conf.http.template > nginx/conf.d/api.conf
+    docker compose -f docker-compose.prod.yml up -d nginx
+    docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload || true
+fi
+
 # First, get certificate using HTTP challenge
 echo "📜 Requesting SSL certificate..."
 docker compose -f docker-compose.prod.yml run --rm --entrypoint certbot certbot certonly \
@@ -36,9 +45,14 @@ docker compose -f docker-compose.prod.yml run --rm --entrypoint certbot certbot 
     --no-eff-email \
     -d "$DOMAIN"
 
+# Switch Nginx config to HTTPS template and verify before reloading
+echo "🔧 Enabling HTTPS Nginx config for $DOMAIN..."
+sed "s/__DOMAIN__/${DOMAIN}/g" nginx/templates/api.conf.https.template > nginx/conf.d/api.conf
+docker compose -f docker-compose.prod.yml exec -T nginx nginx -t
+
 # Reload nginx to use new certificates
 echo "🔄 Reloading Nginx..."
-docker compose -f docker-compose.prod.yml exec nginx nginx -s reload
+docker compose -f docker-compose.prod.yml exec -T nginx nginx -s reload
 
 echo ""
 echo "=========================================="
